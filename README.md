@@ -4,6 +4,8 @@ Export LeetCode problems to **PDF** and **HTML preview** for offline practice, p
 
 **Two scripts:** `init_pack.py` (folder + `URLs.txt`) and `build_pack.py` (everything else). Both take **positional arguments only** (no CLI flags).
 
+**[`Example of final output: sample-pack.pdf`](study-packs/sample-pack/sample-pack.pdf)**
+
 ## Typical workflow
 
 **1. Initialize a pack folder and `URLs.txt`**
@@ -32,8 +34,6 @@ python build_pack.py study-packs/array-practice
 
 Outputs land in the **same folder**: **`array-practice.pdf`**, **`array-practice_preview.html`**, and **`array-practice.mobi`** if MOBI conversion succeeds (see [MOBI setup](#mobi-setup-optional) below). The output basename and default book title come from the **folder name**.
 
-The repo tracks **`study-packs/sample-pack/`** with example **`URLs.txt`** and **generated PDF, MOBI, and HTML** so you can see typical layout before running anything locally. Re-run **`build_pack.py`** on that folder after changing export CSS or logic to refresh those files for commits.
-
 ---
 
 ## Project layout
@@ -44,7 +44,20 @@ The repo tracks **`study-packs/sample-pack/`** with example **`URLs.txt`** and *
 | **`build_pack.py`** | Export from a pack directory |
 | **`requirements.txt`** | Dependencies |
 | **`study-packs/`** | Your packs (gitignored) |
-| **`study-packs/sample-pack/`** | Example pack: **`URLs.txt`** plus checked-in **`sample-pack.pdf`** / **`.mobi`** / **`sample-pack_preview.html`** |
+| **`study-packs/sample-pack/`** | Example pack + committed exports — see [Sample pack](#sample-pack) ([PDF](study-packs/sample-pack/sample-pack.pdf)) |
+
+## Study Pack - Sample pack layout
+
+The folder **`study-packs/sample-pack/`** is committed end-to-end so you can judge typography and structure **before** installing Python dependencies. The **`URLs.txt`** there is a realistic mix of link shapes the exporter accepts.
+
+**Expected output (open without running the scripts)**
+
+| File | What it is |
+|------|----------------|
+| **`URLs.txt`** | Source list for the export (four problems). |
+| **[`sample-pack.pdf`](study-packs/sample-pack/sample-pack.pdf)** | Same PDF Playwright prints for any pack (fonts, headings, problem blocks). On GitHub, use this link or open the file in the repo browser to view or download. |
+| **`sample-pack_preview.html`** | Single-page HTML using the same problem CSS as PDF/EPUB; open locally in a browser after cloning (`file://` or drag the file into a tab). |
+| **`sample-pack.mobi`** | Kindle-oriented build from Calibre's **`ebook-convert`** (included when maintainers regenerate with MOBI available). |
 
 ---
 
