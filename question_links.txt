@@ -1,0 +1,16 @@
+# LeetCode export: one problem URL per line. Lines starting with # are ignored.
+#
+# Typical flow (per study pack):
+#   python init_pack.py "My pack"
+#   edit URLs.txt in that folder
+#   python build_pack.py study-packs/my-pack
+#
+# You can copy URL lines from this file into any pack's URLs.txt.
+#
+# Setup (once):
+#   python -m pip install -r requirements.txt
+#   python -m playwright install chromium
+# Optional MOBI: install Calibre and put ebook-convert on PATH — see README.md "MOBI setup".
+
+https://leetcode.com/problems/two-sum/
+https://leetcode.com/problems/add-two-numbers/

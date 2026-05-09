@@ -1,0 +1,10 @@
+# One LeetCode problem URL per line. Lines starting with # are ignored.
+#
+# Examples:
+# https://leetcode.com/problems/two-sum/
+# https://leetcode.com/problems/two-sum/editorial/
+
+https://leetcode.com/problems/two-sum/
+https://leetcode.com/problems/reverse-string/editorial/
+https://leetcode.com/problems/median-of-two-sorted-arrays?envType=problem-list-v2&envId=array
+https://leetcode.com/problems/container-with-most-water?envType=problem-list-v2&envId=array

@@ -1,0 +1,8 @@
+# Personal packs stay untracked; sample-pack (including generated PDF/MOBI/HTML) is tracked.
+study-packs/*
+!study-packs/sample-pack/
+!study-packs/sample-pack/**
+
+output/
+__pycache__/
+*.py[cod]
