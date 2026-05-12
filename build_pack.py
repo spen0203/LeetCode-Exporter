@@ -717,25 +717,18 @@ def export_epub(path: Path, problems: list[Problem], book_title: str) -> None:
         chapter_id = f"chap_{idx + 1:04d}_{p.slug}"
         filename = f"{chapter_id}.xhtml"
 
-        safe_title = html.escape(title)
-        chapter_tab_title = escaped_tab_title(title, "EPUB")
         body_html = problem_body_fragment_html(p)
 
-        chapter_html = (
-            "<?xml version='1.0' encoding='utf-8'?>\n"
-            "<!DOCTYPE html>\n"
-            "<html xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"en\">\n"
-            "<head><meta charset=\"utf-8\"/><title>"
-            f"{chapter_tab_title}</title>"
-            '<link rel="stylesheet" href="../style/main.css" type="text/css"/>'
-            "</head><body>"
-            + body_html
-            + "</body></html>"
-        )
-
+        # EpubHtml runs content through lxml; a Unicode string must not include an XML
+        # encoding declaration (lxml raises and ebooklib then writes empty chapter files).
+        # Body-only markup + title/link via EpubHtml API matches ebooklib's chapter template.
         chapter = epub.EpubHtml(title=title, file_name=f"text/{filename}", lang="en")
-        chapter.content = chapter_html
-        chapter.add_item(css)
+        chapter.content = body_html
+        chapter.add_link(
+            href="../style/main.css",
+            rel="stylesheet",
+            type="text/css",
+        )
 
         book.add_item(chapter)
         chapters.append(chapter)
