@@ -19,6 +19,8 @@ Optional MOBI: Calibre must provide ``ebook-convert`` on ``PATH`` (see README �
 Example:
 
     python build_pack.py study-packs/array-practice
+    python build_pack.py study-packs/array-practice --with-code-snippets
+    python build_pack.py study-packs/array-practice --with-code-snippets --code-lang cpp
 
 After changing CSS or logic, rerun with the same folder path.
 
@@ -35,7 +37,8 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from dataclasses import dataclass
+import argparse
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Iterable
@@ -142,6 +145,11 @@ query questionData($titleSlug: String!) {
     content
     topicTags {
       name
+    }
+    codeSnippets {
+      lang
+      langSlug
+      code
     }
   }
 }
@@ -280,6 +288,46 @@ h1.problem-title {
 .statement > div {
   margin: 0.24em 0;
 }
+.code-templates {
+  margin-top: 1rem;
+  padding-top: 0.65rem;
+  border-top: 1px solid #e8e8ef;
+}
+.snippet-context {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 0.76rem;
+  color: #64748b;
+  margin: 0 0 0.75rem;
+}
+.templates-heading {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 0.92rem;
+  font-weight: 600;
+  margin: 0 0 0.55rem;
+  color: #1e293b;
+}
+.snippet-lang {
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #475569;
+  margin: 0.65rem 0 0.28rem;
+}
+.snippet-lang:first-of-type {
+  margin-top: 0;
+}
+.snippet-code {
+  white-space: pre-wrap;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.74em;
+  line-height: 1.3;
+  background: #fafafa;
+  border: 1px solid #e4e4e7;
+  border-radius: 4px;
+  padding: 0.42rem 0.52rem;
+  margin: 0 0 0.35rem;
+  overflow-wrap: anywhere;
+}
 .constraints-section {
   margin: 0.35rem 0 0.55rem;
   padding: 0.38rem 0 0.42rem;
@@ -386,11 +434,19 @@ article.problem {
   break-after: avoid-page;
 }
 .statement pre,
-.statement img {
+.statement img,
+.snippet-code {
   break-inside: avoid;
   page-break-inside: avoid;
 }
 """
+
+
+@dataclass
+class CodeSnippet:
+    lang: str
+    lang_slug: str
+    code: str
 
 
 @dataclass
@@ -401,6 +457,7 @@ class Problem:
     difficulty: str
     topics: list[str]
     description_html: str
+    code_snippets: list[CodeSnippet] = field(default_factory=list)
 
 
 def slug_from_url(link: str) -> str | None:
@@ -460,6 +517,16 @@ def fetch_problem(session: requests.Session, title_slug: str) -> Problem:
     if not q:
         raise RuntimeError(f"No question data for slug: {title_slug}")
     topics = [t["name"] for t in q.get("topicTags") or []]
+    snippets_raw = q.get("codeSnippets") or []
+    code_snippets = [
+        CodeSnippet(
+            lang=str(row.get("lang") or ""),
+            lang_slug=str(row.get("langSlug") or ""),
+            code=str(row.get("code") or ""),
+        )
+        for row in snippets_raw
+        if isinstance(row, dict)
+    ]
     return Problem(
         frontend_id=str(q.get("questionFrontendId") or ""),
         title=q.get("title") or title_slug,
@@ -467,6 +534,7 @@ def fetch_problem(session: requests.Session, title_slug: str) -> Problem:
         difficulty=q.get("difficulty") or "UNKNOWN",
         topics=topics,
         description_html=q.get("content") or "",
+        code_snippets=code_snippets,
     )
 
 
@@ -584,12 +652,60 @@ def epub_meta_html(p: Problem) -> str:
     return f'<div class="meta">{inner}</div>'
 
 
-def problem_body_fragment_html(p: Problem) -> str:
+def normalize_code_lang_slug(raw: str) -> str:
+    return (raw or "").strip().lower()
+
+
+def find_code_snippet(p: Problem, lang_slug: str) -> CodeSnippet | None:
+    """Match LeetCode ``langSlug`` (e.g. ``python3``, ``cpp``). Case-insensitive."""
+    want = normalize_code_lang_slug(lang_slug)
+    if not want:
+        return None
+    for sn in p.code_snippets:
+        if normalize_code_lang_slug(sn.lang_slug) == want:
+            return sn
+    if want == "python":
+        for candidate in ("python3", "python"):
+            for sn in p.code_snippets:
+                if normalize_code_lang_slug(sn.lang_slug) == candidate:
+                    return sn
+    return None
+
+
+def code_snippet_section_html(p: Problem, sn: CodeSnippet) -> str:
+    """Single-language starter template below the statement (flows on the same page when it fits)."""
+    label = sn.lang or sn.lang_slug or "Code"
+    slug_disp = html.escape(normalize_code_lang_slug(sn.lang_slug) or "code")
+    problem_line = html.escape(problem_title_line(p))
+    head_id = f"templates-head-{p.slug}"
+    parts = [
+        '<section class="code-templates" '
+        f'aria-labelledby="{html.escape(head_id, quote=True)}">',
+        f'<h2 id="{html.escape(head_id, quote=True)}" class="templates-heading">Starter code</h2>',
+        f'<p class="snippet-context">{problem_line} · {html.escape(label)} '
+        f"(<code>{slug_disp}</code>)</p>",
+        f'<pre class="snippet-code">{html.escape(sn.code)}</pre>',
+        "</section>",
+    ]
+    return "\n".join(parts)
+
+
+def problem_body_fragment_html(
+    p: Problem,
+    *,
+    include_code_snippets: bool = False,
+    code_lang: str = "python3",
+) -> str:
     """HTML fragment matching EPUB chapter body (title + meta + statement)."""
     safe_title = html.escape(problem_title_line(p))
     href = html.escape(problem_canonical_url(p), quote=True)
     url_label = html.escape(problem_url_display_text(p))
     inner_html = reorder_statement_html(p.description_html)
+    extra = ""
+    if include_code_snippets:
+        sn = find_code_snippet(p, code_lang)
+        if sn is not None:
+            extra = "\n" + code_snippet_section_html(p, sn)
     return "\n".join(
         [
             '<header class="problem-heading">',
@@ -605,10 +721,15 @@ def problem_body_fragment_html(p: Problem) -> str:
             "</header>",
             f'<div class="statement">{inner_html}</div>',
         ]
-    )
+    ) + extra
 
 
-def _toc_and_articles_html(problems: list[Problem]) -> tuple[str, str]:
+def _toc_and_articles_html(
+    problems: list[Problem],
+    *,
+    include_code_snippets: bool = False,
+    code_lang: str = "python3",
+) -> tuple[str, str]:
     """Table-of-contents nav + concatenated <article> blocks (preview/PDF)."""
     toc_links: list[str] = []
     articles: list[str] = []
@@ -618,7 +739,7 @@ def _toc_and_articles_html(problems: list[Problem]) -> tuple[str, str]:
         toc_links.append(f'<li><a href="#{safe_anchor}">{html.escape(title_line)}</a></li>')
         articles.append(
             f'<article id="{safe_anchor}" class="problem">\n'
-            f"{problem_body_fragment_html(p)}\n"
+            f"{problem_body_fragment_html(p, include_code_snippets=include_code_snippets, code_lang=code_lang)}\n"
             "</article>"
         )
     toc_block = (
@@ -631,7 +752,14 @@ def _toc_and_articles_html(problems: list[Problem]) -> tuple[str, str]:
     return toc_block, "\n".join(articles)
 
 
-def export_pdf(path: Path, problems: Iterable[Problem], book_title: str) -> None:
+def export_pdf(
+    path: Path,
+    problems: Iterable[Problem],
+    book_title: str,
+    *,
+    include_code_snippets: bool = False,
+    code_lang: str = "python3",
+) -> None:
     """Render PDF from the same HTML/CSS as EPUB via headless Chromium."""
     try:
         from playwright.sync_api import sync_playwright
@@ -644,7 +772,11 @@ def export_pdf(path: Path, problems: Iterable[Problem], book_title: str) -> None
 
     plist = list(problems)
     path.parent.mkdir(parents=True, exist_ok=True)
-    toc_block, articles_html = _toc_and_articles_html(plist)
+    toc_block, articles_html = _toc_and_articles_html(
+        plist,
+        include_code_snippets=include_code_snippets,
+        code_lang=code_lang,
+    )
     safe_book_title = html.escape(book_title)
     tab_title = escaped_tab_title(book_title, "PDF")
     cover = (
@@ -694,7 +826,14 @@ def export_pdf(path: Path, problems: Iterable[Problem], book_title: str) -> None
             browser.close()
 
 
-def export_epub(path: Path, problems: list[Problem], book_title: str) -> None:
+def export_epub(
+    path: Path,
+    problems: list[Problem],
+    book_title: str,
+    *,
+    include_code_snippets: bool = False,
+    code_lang: str = "python3",
+) -> None:
     book = epub.EpubBook()
     book.set_identifier("leetcode-export")
     book.set_title(f"{book_title} | EPUB")
@@ -717,7 +856,11 @@ def export_epub(path: Path, problems: list[Problem], book_title: str) -> None:
         chapter_id = f"chap_{idx + 1:04d}_{p.slug}"
         filename = f"{chapter_id}.xhtml"
 
-        body_html = problem_body_fragment_html(p)
+        body_html = problem_body_fragment_html(
+            p,
+            include_code_snippets=include_code_snippets,
+            code_lang=code_lang,
+        )
 
         # EpubHtml runs content through lxml; a Unicode string must not include an XML
         # encoding declaration (lxml raises and ebooklib then writes empty chapter files).
@@ -741,13 +884,24 @@ def export_epub(path: Path, problems: list[Problem], book_title: str) -> None:
     epub.write_epub(str(path), book, {})
 
 
-def export_html_preview(path: Path, problems: list[Problem], book_title: str) -> None:
+def export_html_preview(
+    path: Path,
+    problems: list[Problem],
+    book_title: str,
+    *,
+    include_code_snippets: bool = False,
+    code_lang: str = "python3",
+) -> None:
     """
     Single-page HTML for browser review: embeds PROBLEM_STATEMENT_CSS (EPUB/MOBI parity)
     plus HTML_PREVIEW_CHROME_CSS (TOC + article separators only for this file).
     """
     path.parent.mkdir(parents=True, exist_ok=True)
-    toc_block, articles_joined = _toc_and_articles_html(problems)
+    toc_block, articles_joined = _toc_and_articles_html(
+        problems,
+        include_code_snippets=include_code_snippets,
+        code_lang=code_lang,
+    )
 
     tab_title = escaped_tab_title(book_title, "HTML preview")
     banner = (
@@ -787,14 +941,64 @@ def try_epub_to_mobi(epub_path: Path, mobi_path: Path) -> bool:
     return True
 
 
-def main() -> int:
-    argv = sys.argv[1:]
-    if len(argv) != 1:
-        print("Usage: python build_pack.py <pack-directory>", file=sys.stderr)
-        print('Example: python build_pack.py study-packs/array-practice', file=sys.stderr)
-        return 1
+def warn_missing_code_snippets(problems: list[Problem], code_lang: str) -> None:
+    lang = normalize_code_lang_slug(code_lang) or "python3"
+    for p in problems:
+        if find_code_snippet(p, lang) is not None:
+            continue
+        if not p.code_snippets:
+            print(
+                f"WARN {p.slug}: LeetCode returned no code snippets "
+                "(starter section skipped).",
+                file=sys.stderr,
+            )
+        else:
+            available = ", ".join(
+                sorted(
+                    {
+                        s.lang_slug
+                        for s in p.code_snippets
+                        if normalize_code_lang_slug(s.lang_slug)
+                    }
+                )
+            )
+            print(
+                f"WARN {p.slug}: no starter for language {lang!r} "
+                f"(try --code-lang …); available: {available}",
+                file=sys.stderr,
+            )
 
-    pd = _resolve_base_dir(Path(argv[0]))
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Build PDF/EPUB/MOBI/HTML from a pack folder and URLs.txt."
+    )
+    parser.add_argument(
+        "pack_directory",
+        type=Path,
+        help="Pack folder containing URLs.txt (see init_pack.py).",
+    )
+    parser.add_argument(
+        "--with-code-snippets",
+        action="store_true",
+        help=(
+            "Add starter code for one language below each problem's statement "
+            "(see --code-lang; same printed page when space allows)."
+        ),
+    )
+    parser.add_argument(
+        "--code-lang",
+        default="python3",
+        metavar="SLUG",
+        help=(
+            "LeetCode editor language slug when using --with-code-snippets "
+            "(default: %(default)s), e.g. cpp, java, javascript."
+        ),
+    )
+    args_ns = parser.parse_args()
+    code_lang = normalize_code_lang_slug(args_ns.code_lang) or "python3"
+
+    pd = _resolve_base_dir(args_ns.pack_directory)
     if not pd.is_dir():
         print(f"Not a directory: {pd}", file=sys.stderr)
         return 1
@@ -811,6 +1015,8 @@ def main() -> int:
         html=Path(f"{stem}_preview.html"),
         epub=None,
         book_title=default_book_title(pd),
+        with_code_snippets=args_ns.with_code_snippets,
+        code_lang=code_lang,
     )
 
     if not args.links.is_file():
@@ -845,6 +1051,9 @@ def main() -> int:
         print("No problems fetched successfully.", file=sys.stderr)
         return 1
 
+    if args.with_code_snippets:
+        warn_missing_code_snippets(problems, args.code_lang)
+
     pdf_path = resolve_artifact_path(args.pdf, pack_dir)
     mobi_path = resolve_artifact_path(args.mobi, pack_dir)
     html_path = (
@@ -858,7 +1067,13 @@ def main() -> int:
     mobi_path.parent.mkdir(parents=True, exist_ok=True)
 
     try:
-        export_pdf(pdf_path, problems, args.book_title)
+        export_pdf(
+            pdf_path,
+            problems,
+            args.book_title,
+            include_code_snippets=args.with_code_snippets,
+            code_lang=args.code_lang,
+        )
         print(f"Wrote PDF:  {pdf_path}")
     except Exception as exc:
         print(
@@ -868,7 +1083,13 @@ def main() -> int:
 
     if html_path is not None:
         html_path.parent.mkdir(parents=True, exist_ok=True)
-        export_html_preview(html_path, problems, args.book_title)
+        export_html_preview(
+            html_path,
+            problems,
+            args.book_title,
+            include_code_snippets=args.with_code_snippets,
+            code_lang=args.code_lang,
+        )
         print(f"Wrote HTML: {html_path}")
 
     epub_path: Path
@@ -882,7 +1103,13 @@ def main() -> int:
         temp_epub = Path(tmp_name)
         epub_path = temp_epub
 
-    export_epub(epub_path, problems, args.book_title)
+    export_epub(
+        epub_path,
+        problems,
+        args.book_title,
+        include_code_snippets=args.with_code_snippets,
+        code_lang=args.code_lang,
+    )
     if epub_disk_path is not None:
         print(f"Wrote EPUB: {epub_path}")
 

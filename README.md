@@ -2,7 +2,7 @@
 
 Export LeetCode problems to **PDF** and **HTML preview** for offline practice, plus **MOBI** when [Calibre](https://calibre-ebook.com/)'s **`ebook-convert`** is available on your **`PATH`**.
 
-**Two scripts:** `init_pack.py` (folder + `URLs.txt`) and `build_pack.py` (everything else). Both take **positional arguments only** (no CLI flags).
+**Two scripts:** `init_pack.py` (folder + `URLs.txt`) and `build_pack.py` (fetch and export). `init_pack.py` only uses **positional arguments**; `build_pack.py` takes the pack directory plus **optional flags** (see [Starter code](#starter-code-optional) below).
 
 **[`Example of final output: sample-pack.pdf`](study-packs/sample-pack/sample-pack.pdf)**
 
@@ -34,6 +34,24 @@ python build_pack.py study-packs/array-practice
 
 Outputs land in the **same folder**: **`array-practice.pdf`**, **`array-practice_preview.html`**, and **`array-practice.mobi`** if MOBI conversion succeeds (see [MOBI setup](#mobi-setup-optional) below). The output basename and default book title come from the **folder name**.
 
+### Starter code (optional)
+
+To append LeetCode’s **default editor template** for one language after each problem’s statement (PDF, HTML preview, EPUB, and MOBI), pass:
+
+```bash
+python build_pack.py study-packs/array-practice --with-code-snippets
+```
+
+Language is controlled by **`--code-lang`**, a LeetCode **`langSlug`** (default **`python3`**). Examples: **`cpp`**, **`java`**, **`javascript`**, **`typescript`**.
+
+```bash
+python build_pack.py study-packs/array-practice --with-code-snippets --code-lang cpp
+```
+
+The snippet appears **below** the problem in the same flow; long statements may still span pages before the code in PDFs. If a problem has no template for your language, **`build_pack.py`** prints a **`WARN`** line to **stderr** listing **`langSlug`** values LeetCode returned for that problem.
+
+Use **`python build_pack.py --help`** for the full option list.
+
 ---
 
 ## Project layout
@@ -41,7 +59,7 @@ Outputs land in the **same folder**: **`array-practice.pdf`**, **`array-practice
 | Item | Role |
 |------|------|
 | **`init_pack.py`** | Init pack + **`URLs.txt`** |
-| **`build_pack.py`** | Export from a pack directory |
+| **`build_pack.py`** | Export from a pack directory; optional **`--with-code-snippets`** / **`--code-lang`** |
 | **`requirements.txt`** | Dependencies |
 | **`study-packs/`** | Your packs (gitignored) |
 | **`study-packs/sample-pack/`** | Example pack + committed exports — see [Sample pack](#sample-pack) ([PDF](study-packs/sample-pack/sample-pack.pdf)) |
